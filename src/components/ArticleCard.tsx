@@ -1,0 +1,105 @@
+'use client';
+
+import Link from 'next/link';
+import { ExternalLink, Clock, Tag, AlertTriangle } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+
+interface Article {
+  id: string;
+  title: string;
+  summary: string | null;
+  url: string;
+  source_name: string | null;
+  category: string | null;
+  threat_level: string | null;
+  tags: string | null;
+  published_at: string | null;
+}
+
+const categoryColors: Record<string, string> = {
+  '漏洞披露': 'bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300',
+  'AI安全': 'bg-purple-100 text-purple-700 dark:bg-purple-900 dark:text-purple-300',
+  '技术文章': 'bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300',
+  '行业动态': 'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300',
+  '安全工具': 'bg-orange-100 text-orange-700 dark:bg-orange-900 dark:text-orange-300',
+  '威胁情报': 'bg-rose-100 text-rose-700 dark:bg-rose-900 dark:text-rose-300',
+  '未分类': 'bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300',
+};
+
+const threatBadges: Record<string, { label: string; className: string }> = {
+  high: { label: '高危', className: 'bg-red-500 text-white' },
+  medium: { label: '中危', className: 'bg-yellow-500 text-white' },
+  low: { label: '低危', className: 'bg-green-500 text-white' },
+};
+
+function formatDate(dateStr: string | null) {
+  if (!dateStr) return '';
+  const d = new Date(dateStr);
+  return d.toLocaleDateString('zh-CN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+export default function ArticleCard({ article }: { article: Article }) {
+  const tags: string[] = article.tags ? JSON.parse(article.tags) : [];
+  const threat = article.threat_level ? threatBadges[article.threat_level] : null;
+  const categoryClass = categoryColors[article.category || '未分类'] || categoryColors['未分类'];
+
+  return (
+    <Card className="hover:shadow-md transition-shadow">
+      <CardHeader className="pb-3">
+        <div className="flex items-start justify-between gap-2">
+          <Link href={`/articles/${article.id}`} className="flex-1">
+            <CardTitle className="text-base leading-snug hover:text-blue-600 line-clamp-2">
+              {article.title}
+            </CardTitle>
+          </Link>
+          {threat && (
+            <Badge className={`${threat.className} shrink-0`}>
+              <AlertTriangle className="h-3 w-3 mr-1" />
+              {threat.label}
+            </Badge>
+          )}
+        </div>
+        <div className="flex items-center gap-2 mt-1">
+          <Badge variant="outline" className={categoryClass}>
+            {article.category || '未分类'}
+          </Badge>
+          {article.source_name && (
+            <span className="text-xs text-zinc-500">{article.source_name}</span>
+          )}
+          {article.published_at && (
+            <span className="text-xs text-zinc-400 flex items-center gap-1">
+              <Clock className="h-3 w-3" />
+              {formatDate(article.published_at)}
+            </span>
+          )}
+        </div>
+      </CardHeader>
+      <CardContent className="pt-0">
+        {article.summary && (
+          <p className="text-sm text-zinc-600 dark:text-zinc-400 line-clamp-3 mb-3">
+            {article.summary}
+          </p>
+        )}
+        <div className="flex items-center justify-between">
+          <div className="flex flex-wrap gap-1">
+            {tags.slice(0, 3).map((tag, i) => (
+              <Badge key={i} variant="secondary" className="text-xs">
+                <Tag className="h-3 w-3 mr-1" />
+                {tag}
+              </Badge>
+            ))}
+          </div>
+          <a
+            href={article.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-xs text-blue-600 hover:underline flex items-center gap-1 shrink-0"
+          >
+            原文 <ExternalLink className="h-3 w-3" />
+          </a>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
