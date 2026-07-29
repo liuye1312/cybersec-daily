@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useTheme } from 'next-themes';
 import {
   Newspaper,
   Rss,
@@ -10,15 +11,24 @@ import {
   Shield,
   RefreshCw,
   Sparkles,
-  Radar,
+  Star,
+  Calendar,
+  Flame,
+  FileText,
+  Sun,
+  Moon,
+  Monitor,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 
 const navItems = [
   { href: '/', label: '资讯首页', icon: Newspaper },
-  { href: '/briefing', label: '每日简报', icon: Sparkles, highlight: true },
-  { href: '/threat-radar', label: '态势雷达', icon: Radar, highlight: true },
+  { href: '/favorites', label: '我的收藏', icon: Star },
+  { href: '/events', label: '热点事件', icon: Flame, highlight: true },
+  { href: '/briefing', label: '每日简报', icon: Sparkles },
+  { href: '/reports', label: '周报月报', icon: FileText },
+  { href: '/calendar', label: '事件日历', icon: Calendar },
   { href: '/dashboard', label: '数据面板', icon: BarChart3 },
   { href: '/sources', label: '来源管理', icon: Rss },
   { href: '/settings', label: '系统设置', icon: Settings },
@@ -27,26 +37,54 @@ const navItems = [
 export default function Sidebar() {
   const pathname = usePathname();
   const [collecting, setCollecting] = useState(false);
-  const [collectResult, setCollectResult] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const { theme, setTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => { setMounted(true); }, []);
+
+  const showMessage = (msg: string) => {
+    setMessage(msg);
+    setTimeout(() => setMessage(null), 6000);
+  };
 
   const handleCollect = async () => {
     setCollecting(true);
-    setCollectResult(null);
+    setMessage(null);
     try {
-      const res = await fetch('/api/collect', { method: 'POST' });
+      const res = await fetch('/api/collect', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'collect' }),
+      });
       if (res.ok) {
-        setCollectResult('收集已启动，后台运行中...');
+        showMessage('收集已启动，后台运行中...');
       } else {
         const data = await res.json();
-        setCollectResult(data.error || '启动失败');
+        showMessage(data.error || '启动失败');
       }
     } catch {
-      setCollectResult('网络错误');
+      showMessage('网络错误');
     } finally {
       setCollecting(false);
-      setTimeout(() => setCollectResult(null), 5000);
     }
   };
+
+  const cycleTheme = () => {
+    if (theme === 'light') setTheme('dark');
+    else if (theme === 'dark') setTheme('system');
+    else setTheme('light');
+  };
+
+  const themeIcon = mounted ? (
+    theme === 'dark' ? <Moon className="h-4 w-4" /> :
+    theme === 'light' ? <Sun className="h-4 w-4" /> :
+    <Monitor className="h-4 w-4" />
+  ) : <Monitor className="h-4 w-4" />;
+
+  const themeLabel = mounted ? (
+    theme === 'dark' ? '深色' : theme === 'light' ? '浅色' : '跟随系统'
+  ) : '主题';
 
   return (
     <aside className="fixed left-0 top-0 h-full w-64 bg-white dark:bg-zinc-900 border-r border-zinc-200 dark:border-zinc-800 flex flex-col z-50">
@@ -91,7 +129,7 @@ export default function Sidebar() {
         })}
       </nav>
 
-      {/* Manual Collect Button */}
+      {/* Manual Collect Button + Theme Toggle */}
       <div className="p-4 border-t border-zinc-200 dark:border-zinc-800 space-y-2">
         <button
           onClick={handleCollect}
@@ -106,8 +144,17 @@ export default function Sidebar() {
           <RefreshCw className={cn('h-4 w-4', collecting && 'animate-spin')} />
           {collecting ? '收集中...' : '立即收集'}
         </button>
-        {collectResult && (
-          <p className="text-xs text-center text-zinc-500">{collectResult}</p>
+
+        <button
+          onClick={cycleTheme}
+          className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+        >
+          {themeIcon}
+          {themeLabel}
+        </button>
+
+        {message && (
+          <p className="text-xs text-center text-zinc-500 leading-relaxed">{message}</p>
         )}
       </div>
     </aside>

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Plus, Trash2, ToggleLeft, ToggleRight, Rss } from 'lucide-react';
+import { Plus, Trash2, ToggleLeft, ToggleRight, Rss, Globe, AlertCircle, CheckCircle, Clock, RefreshCw } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -19,15 +19,22 @@ interface RssSource {
   name: string;
   url: string;
   category: string | null;
+  language: string | null;
   enabled: number;
   created_at: string;
+  last_fetch_at: string | null;
+  last_fetch_status: string | null;
+  last_fetch_error: string | null;
+  fetch_count: number;
+  success_count: number;
+  fail_count: number;
 }
 
 export default function SourcesPage() {
   const [sources, setSources] = useState<RssSource[]>([]);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [newSource, setNewSource] = useState({ name: '', url: '', category: '综合安全' });
+  const [newSource, setNewSource] = useState({ name: '', url: '', category: '综合安全', language: 'zh' });
 
   const fetchSources = async () => {
     setLoading(true);
@@ -49,7 +56,7 @@ export default function SourcesPage() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'add', ...newSource }),
     });
-    setNewSource({ name: '', url: '', category: '综合安全' });
+    setNewSource({ name: '', url: '', category: '综合安全', language: 'zh' });
     setDialogOpen(false);
     fetchSources();
   };
@@ -71,6 +78,24 @@ export default function SourcesPage() {
       body: JSON.stringify({ action: 'delete', id }),
     });
     fetchSources();
+  };
+
+  const [refreshingId, setRefreshingId] = useState<string | null>(null);
+  const handleRefresh = async (id: string, url: string) => {
+    setRefreshingId(id);
+    try {
+      const res = await fetch('/api/sources', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'refresh', id, url }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        fetchSources();
+      }
+    } finally {
+      setRefreshingId(null);
+    }
   };
 
   // Group sources by category
@@ -123,6 +148,17 @@ export default function SourcesPage() {
                   placeholder="综合安全 / 漏洞披露 / AI+安全 / 中文源"
                 />
               </div>
+              <div>
+                <label className="text-sm font-medium">语言</label>
+                <select
+                  className="w-full h-9 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
+                  value={newSource.language}
+                  onChange={(e) => setNewSource({ ...newSource, language: e.target.value })}
+                >
+                  <option value="zh">中文（原样入库）</option>
+                  <option value="en">英文（AI 翻译后入库）</option>
+                </select>
+              </div>
               <Button onClick={handleAdd} className="w-full">添加</Button>
             </div>
           </DialogContent>
@@ -141,35 +177,88 @@ export default function SourcesPage() {
                 {category}
               </h2>
               <div className="grid gap-3">
-                {items.map((source) => (
-                  <Card key={source.id}>
-                    <CardContent className="flex items-center justify-between p-4">
-                      <div className="flex items-center gap-3">
-                        <Rss className={`h-5 w-5 ${source.enabled ? 'text-blue-600' : 'text-zinc-300'}`} />
-                        <div>
-                          <p className={`font-medium ${!source.enabled && 'text-zinc-400'}`}>
-                            {source.name}
-                          </p>
-                          <p className="text-xs text-zinc-500 truncate max-w-md">{source.url}</p>
+                {items.map((source) => {
+                  const healthStatus = source.last_fetch_status;
+                  const successRate = source.fetch_count > 0
+                    ? Math.round((source.success_count / source.fetch_count) * 100)
+                    : null;
+                  return (
+                    <Card key={source.id}>
+                      <CardContent className="p-4">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-3">
+                            <Rss className={`h-5 w-5 ${source.enabled ? 'text-blue-600' : 'text-zinc-300'}`} />
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <p className={`font-medium ${!source.enabled && 'text-zinc-400'}`}>
+                                  {source.name}
+                                </p>
+                                {source.language === 'en' && (
+                                  <Badge variant="outline" className="text-xs flex items-center gap-1">
+                                    <Globe className="h-3 w-3" /> 英文
+                                  </Badge>
+                                )}
+                              </div>
+                              <p className="text-xs text-zinc-500 truncate max-w-md">{source.url}</p>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Badge variant={source.enabled ? 'default' : 'secondary'} className="text-xs">
+                              {source.enabled ? '启用' : '禁用'}
+                            </Badge>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => handleRefresh(source.id, source.url)}
+                              disabled={refreshingId === source.id}
+                              title="手动刷新此源"
+                            >
+                              <RefreshCw className={`h-4 w-4 ${refreshingId === source.id ? 'animate-spin' : ''}`} />
+                            </Button>
+                            <Button variant="ghost" size="icon" onClick={() => handleToggle(source.id, source.enabled)}>
+                              {source.enabled
+                                ? <ToggleRight className="h-5 w-5 text-blue-600" />
+                                : <ToggleLeft className="h-5 w-5 text-zinc-400" />
+                              }
+                            </Button>
+                            <Button variant="ghost" size="icon" onClick={() => handleDelete(source.id)}>
+                              <Trash2 className="h-4 w-4 text-red-500" />
+                            </Button>
+                          </div>
                         </div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Badge variant={source.enabled ? 'default' : 'secondary'} className="text-xs">
-                          {source.enabled ? '启用' : '禁用'}
-                        </Badge>
-                        <Button variant="ghost" size="icon" onClick={() => handleToggle(source.id, source.enabled)}>
-                          {source.enabled
-                            ? <ToggleRight className="h-5 w-5 text-blue-600" />
-                            : <ToggleLeft className="h-5 w-5 text-zinc-400" />
-                          }
-                        </Button>
-                        <Button variant="ghost" size="icon" onClick={() => handleDelete(source.id)}>
-                          <Trash2 className="h-4 w-4 text-red-500" />
-                        </Button>
-                      </div>
-                    </CardContent>
-                  </Card>
-                ))}
+
+                        {/* Health Status */}
+                        <div className="mt-3 pt-3 border-t border-zinc-100 dark:border-zinc-800 flex flex-wrap items-center gap-4 text-xs">
+                          {healthStatus === 'success' && (
+                            <span className="flex items-center gap-1 text-green-600">
+                              <CheckCircle className="h-3 w-3" /> 上次抓取成功
+                            </span>
+                          )}
+                          {healthStatus === 'error' && (
+                            <span className="flex items-center gap-1 text-red-600" title={source.last_fetch_error || ''}>
+                              <AlertCircle className="h-3 w-3" /> 上次抓取失败
+                            </span>
+                          )}
+                          {!healthStatus && (
+                            <span className="flex items-center gap-1 text-zinc-400">
+                              <Clock className="h-3 w-3" /> 尚未抓取
+                            </span>
+                          )}
+                          {source.last_fetch_at && (
+                            <span className="text-zinc-500">
+                              上次: {new Date(source.last_fetch_at).toLocaleString('zh-CN')}
+                            </span>
+                          )}
+                          {source.fetch_count > 0 && (
+                            <span className="text-zinc-500">
+                              成功率: {successRate}% ({source.success_count}/{source.fetch_count})
+                            </span>
+                          )}
+                        </div>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
               </div>
             </div>
           ))}

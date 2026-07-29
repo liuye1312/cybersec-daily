@@ -15,7 +15,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(existing);
   }
 
-  return NextResponse.json({ error: 'No deep analysis yet' }, { status: 404 });
+  return NextResponse.json({ error: '暂无深度分析' }, { status: 404 });
 }
 
 export async function POST(request: NextRequest) {
@@ -28,17 +28,18 @@ export async function POST(request: NextRequest) {
 
   const article = getArticleById(article_id);
   if (!article) {
-    return NextResponse.json({ error: 'Article not found' }, { status: 404 });
+    return NextResponse.json({ error: '文章不存在' }, { status: 404 });
   }
 
-  // If reanalyze_basic, redo basic analysis
+  // Basic re-analysis
   if (reanalyze_basic) {
-    const basicResult = await analyzeArticle(article.title, article.content || '');
+    const basicResult = await analyzeArticle(article.title, article.content || '', article.source_name || undefined);
     if (basicResult) {
       updateArticleAnalysis(
         article.id,
         basicResult.summary,
         basicResult.category,
+        basicResult.region,
         basicResult.threatLevel,
         basicResult.tags
       );
@@ -48,16 +49,17 @@ export async function POST(request: NextRequest) {
   }
 
   // Deep analysis
-  const result = await deepAnalyzeArticle(article.title, article.content || '');
+  const result = await deepAnalyzeArticle(article.title, article.content || '', article.source_name || undefined);
   if (!result) {
-    return NextResponse.json({ error: 'Deep analysis failed. Check AI API key.' }, { status: 500 });
+    return NextResponse.json({ error: 'AI 深度分析失败，请检查 API Key 配置' }, { status: 500 });
   }
 
-  // Also update basic analysis fields
+  // Update basic fields too
   updateArticleAnalysis(
     article.id,
     result.summary,
     result.category,
+    result.region,
     result.threatLevel,
     result.tags
   );
@@ -69,6 +71,7 @@ export async function POST(request: NextRequest) {
     relatedCves: result.relatedCves,
     technicalDetails: result.technicalDetails,
     severity: result.severity,
+    valueReason: result.valueReason,
   });
 
   const deepRecord = getDeepAnalysis(article_id);

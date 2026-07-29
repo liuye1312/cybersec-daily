@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { Search, Filter, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Search, Filter, ChevronLeft, ChevronRight, Eye, EyeOff, Star } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -14,21 +14,31 @@ interface Article {
   url: string;
   source_name: string | null;
   category: string | null;
+  region: string | null;
   threat_level: string | null;
   tags: string | null;
   published_at: string | null;
+  is_read: number;
+  is_starred: number;
+  cve_ids: string | null;
+  matched_keywords: string | null;
 }
 
-const categories = ['all', '漏洞披露', 'AI安全', '技术文章', '行业动态', '安全工具', '威胁情报'];
+const categories = ['all', '厂商动态', '技术研究', '政策法规', '安全事件·漏洞'];
 const categoryLabels: Record<string, string> = {
   all: '全部',
-  '漏洞披露': '漏洞披露',
-  'AI安全': 'AI安全',
-  '技术文章': '技术文章',
-  '行业动态': '行业动态',
-  '安全工具': '安全工具',
-  '威胁情报': '威胁情报',
+  '厂商动态': '🏢 厂商动态',
+  '技术研究': '🔬 技术研究',
+  '政策法规': '📜 政策法规',
+  '安全事件·漏洞': '🚨 安全事件·漏洞',
 };
+
+const viewFilters = [
+  { key: 'all', label: '全部', icon: null },
+  { key: 'unread', label: '未读', icon: EyeOff },
+  { key: 'read', label: '已读', icon: Eye },
+  { key: 'starred', label: '收藏', icon: Star },
+];
 
 export default function HomePage() {
   const [articles, setArticles] = useState<Article[]>([]);
@@ -37,7 +47,17 @@ export default function HomePage() {
   const [totalPages, setTotalPages] = useState(1);
   const [category, setCategory] = useState('all');
   const [search, setSearch] = useState('');
+  const [viewFilter, setViewFilter] = useState('all');
   const [loading, setLoading] = useState(true);
+  const [userRole, setUserRole] = useState('all');
+
+  // Fetch user role from settings
+  useEffect(() => {
+    fetch('/api/settings')
+      .then(res => res.json())
+      .then(data => { if (data.user_role) setUserRole(data.user_role); })
+      .catch(() => {});
+  }, []);
 
   const fetchArticles = useCallback(async () => {
     setLoading(true);
@@ -46,17 +66,26 @@ export default function HomePage() {
       limit: '20',
       ...(category !== 'all' && { category }),
       ...(search && { search }),
+      ...(userRole !== 'all' && { role: userRole }),
     });
+
+    // Handle view filters
+    if (viewFilter === 'starred') {
+      params.set('starred', 'true');
+    } else if (viewFilter === 'unread') {
+      params.set('unreadOnly', 'true');
+    }
+
     try {
       const res = await fetch(`/api/articles?${params}`);
       const data = await res.json();
-      setArticles(data.articles);
-      setTotal(data.total);
-      setTotalPages(data.totalPages);
+      setArticles(data.articles || []);
+      setTotal(data.total || 0);
+      setTotalPages(data.totalPages || 1);
     } finally {
       setLoading(false);
     }
-  }, [page, category, search]);
+  }, [page, category, search, viewFilter, userRole]);
 
   useEffect(() => {
     fetchArticles();
@@ -96,6 +125,24 @@ export default function HomePage() {
             <Filter className="h-4 w-4" />
           </Button>
         </form>
+      </div>
+
+      {/* View Filter Tabs */}
+      <div className="flex flex-wrap gap-2 mb-4">
+        {viewFilters.map((vf) => {
+          const Icon = vf.icon;
+          return (
+            <Badge
+              key={vf.key}
+              variant={viewFilter === vf.key ? 'default' : 'outline'}
+              className={`cursor-pointer flex items-center gap-1 ${viewFilter === vf.key ? 'bg-blue-600' : ''}`}
+              onClick={() => { setViewFilter(vf.key); setPage(1); }}
+            >
+              {Icon && <Icon className="h-3 w-3" />}
+              {vf.label}
+            </Badge>
+          );
+        })}
       </div>
 
       {/* Category Tabs */}
